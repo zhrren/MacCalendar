@@ -43,6 +43,14 @@ class CalendarIcon: ObservableObject {
             }
             .store(in: &cancellables)
         
+        NotificationCenter.default
+            .publisher(for: .NSSystemTimeZoneDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.refreshTimer()
+            }
+            .store(in: &cancellables)
+
         // 监听系统唤醒
         NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.didWakeNotification)
@@ -82,7 +90,7 @@ class CalendarIcon: ObservableObject {
         guard interval > 0, component != .nanosecond else { return }
         
         let now = Date()
-        let calendar = Calendar.current
+        let calendar = Calendar.display()
         var timeUntilNextTick: TimeInterval = 0
         
         switch component {
@@ -100,8 +108,7 @@ class CalendarIcon: ObservableObject {
             
         case .day:
             // 对齐下一天
-            let startOfToday = calendar.startOfDay(for: now)
-            if let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) {
+            if let startOfTomorrow = calendar.dateInterval(of: .day, for: now)?.end {
                 timeUntilNextTick = startOfTomorrow.timeIntervalSince(now)
             } else {
                 timeUntilNextTick = 86400
@@ -119,8 +126,7 @@ class CalendarIcon: ObservableObject {
         
         self.timer = Timer(timeInterval: timeUntilNextTick, repeats: false) { [weak self] _ in
             DispatchQueue.main.async {
-                self?.updateDisplayOutput()
-                self?.scheduleNextTick()
+                self?.refreshTimer()
             }
         }
         
@@ -167,7 +173,7 @@ class CalendarIcon: ObservableObject {
         }
     }
     
-    private func processCustomFormat(format: String, date: Date) -> String {
+    private func processCustomFormat(format: String, date: Date, timeZone: TimeZone) -> String {
         let hasGanzhiYear = format.contains("gy")
         let hasGanzhiMonth = format.contains("gm")
         let hasLunarMonth = format.contains("lm")
@@ -193,44 +199,47 @@ class CalendarIcon: ObservableObject {
         
         customFormatDateFormatter.calendar = Calendar.autoupdatingCurrent
         customFormatDateFormatter.locale = SettingsManager.customFormatLocale.locale ?? Locale.autoupdatingCurrent
+        customFormatDateFormatter.timeZone = timeZone
         customFormatDateFormatter.dateFormat = processedFormat
         
         var result = customFormatDateFormatter.string(from: date)
                 
         if hasWeek {
-            let calendar = DateHelper.gregorianCalendar(mondayFirst: SettingsManager.firstDayInWeek == .monday)
-            
-            let weekValue = calendar.component(.weekOfYear, from: date)
+            let firstDay = SettingsManager.firstDayInWeek == .monday ? 2 : 1
+            let weekValue = CalendarGridHelper.calculateWeekOfYear(for: date, firstDayInWeek: firstDay, timeZone: timeZone)
             let weekString = isDoubleW ? String(format: "%02d", weekValue) : "\(weekValue)"
             
             result = result.replacingOccurrences(of: placeholderWK, with: weekString)
         }
         
         if hasGanzhiYear {
-            let ganzhiYear = LunarDateHelper.getGanzhiYear(for: date)
+            let ganzhiYear = LunarDateHelper.getGanzhiYear(for: date, timeZone: timeZone)
             result = result.replacingOccurrences(of: placeholderGY, with: ganzhiYear)
         }
         if hasGanzhiMonth {
-            let ganzhiMonth = LunarDateHelper.getGanzhiMonth(for: date)
+            let ganzhiMonth = LunarDateHelper.getGanzhiMonth(for: date, timeZone: timeZone)
             result = result.replacingOccurrences(of: placeholderGM, with: ganzhiMonth)
         }
         if hasLunarMonth {
-            let lunarMonth = LunarDateHelper.getLunarMonth(for: date)
+            let lunarMonth = LunarDateHelper.getLunarMonth(for: date, timeZone: timeZone)
             result = result.replacingOccurrences(of: placeholderLM, with: lunarMonth)
         }
         if hasLunarDay {
-            let lunarDay = LunarDateHelper.getLunarDay(for: date)
+            let lunarDay = LunarDateHelper.getLunarDay(for: date, timeZone: timeZone)
             result = result.replacingOccurrences(of: placeholderLD, with: lunarDay)
         }
         
         return result
     }
     
-    func updateDisplayOutput() {
-        dateFormatter.calendar = Calendar.autoupdatingCurrent
+    func updateDisplayOutput(at currentDate: Date = Date()) {
+        let timeZone = SettingsManager.displayTimeZone
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        dateFormatter.calendar = calendar
         dateFormatter.locale = Locale.autoupdatingCurrent
+        dateFormatter.timeZone = timeZone
         
-        let currentDate = Date()
         var status = StatusDisplayItem()
         
         switch SettingsManager.displayMode {
@@ -238,7 +247,7 @@ class CalendarIcon: ObservableObject {
             status.iconSymbolName = "calendar"
             
         case .dateIcon:
-            let day = Calendar.current.component(.day, from: currentDate)
+            let day = calendar.component(.day, from: currentDate)
             status.iconSymbolName = "\(day).calendar"
             
         case .date:
@@ -253,8 +262,8 @@ class CalendarIcon: ObservableObject {
             
         case .custom:
             if SettingsManager.enableDoubleLine {
-                let topText = processCustomFormat(format: SettingsManager.doubleLineTopFormat, date: currentDate)
-                let bottomText = processCustomFormat(format: SettingsManager.doubleLineBottomFormat, date: currentDate)
+                let topText = processCustomFormat(format: SettingsManager.doubleLineTopFormat, date: currentDate, timeZone: timeZone)
+                let bottomText = processCustomFormat(format: SettingsManager.doubleLineBottomFormat, date: currentDate, timeZone: timeZone)
                 
                 status.isDoubleLine = true
                 status.doubleLineTopText = topText
@@ -266,7 +275,7 @@ class CalendarIcon: ObservableObject {
                 case .defaultIcon:
                     iconSymbol = "calendar"
                 case .dynamicIcon:
-                    let day = Calendar.current.component(.day, from: currentDate)
+                    let day = calendar.component(.day, from: currentDate)
                     iconSymbol = "\(day).calendar"
                 case .none:
                     iconSymbol = nil
@@ -277,7 +286,7 @@ class CalendarIcon: ObservableObject {
                 if rawFormat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     formattedText = ""
                 } else {
-                    formattedText = processCustomFormat(format: rawFormat, date: currentDate)
+                    formattedText = processCustomFormat(format: rawFormat, date: currentDate, timeZone: timeZone)
                 }
                 
                 if iconSymbol != nil && !formattedText.isEmpty {

@@ -9,7 +9,6 @@ import Foundation
 
 struct CalendarGridHelper {
     
-    static let calendar = Calendar.Based
     static var weekdays: [String] {
         if SettingsManager.firstDayInWeek == .monday {
             return ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
@@ -26,7 +25,8 @@ struct CalendarGridHelper {
         }
     }
     
-    static func generateDateGrid(for date: Date, firstDayInWeek: Int = 2) -> [Date]? {
+    static func generateDateGrid(for date: Date, firstDayInWeek: Int = 2, timeZone: TimeZone) -> [Date]? {
+        let calendar = Calendar.display(in: timeZone)
         guard let monthInterval = calendar.dateInterval(of: .month, for: date) else { return nil }
         guard let range = calendar.range(of: .day, in: .month, for: date) else { return nil }
         
@@ -38,14 +38,14 @@ struct CalendarGridHelper {
         if offset > 0 {
             for i in (1...offset).reversed() {
                 if let prevDay = calendar.date(byAdding: .day, value: -i, to: firstDayOfMonth) {
-                    gridDates.append(prevDay)
+                    gridDates.append(calendar.startOfDay(for: prevDay))
                 }
             }
         }
         
         for i in 0..<range.count {
             if let day = calendar.date(byAdding: .day, value: i, to: firstDayOfMonth) {
-                gridDates.append(day)
+                gridDates.append(calendar.startOfDay(for: day))
             }
         }
         
@@ -54,7 +54,7 @@ struct CalendarGridHelper {
         if remaining > 0, let lastDay = gridDates.last {
             for i in 1...(7 - remaining) {
                 if let nextDay = calendar.date(byAdding: .day, value: i, to: lastDay) {
-                    gridDates.append(nextDay)
+                    gridDates.append(calendar.startOfDay(for: nextDay))
                 }
             }
         }
@@ -62,23 +62,17 @@ struct CalendarGridHelper {
         return gridDates
     }
     
-    static func calculateWeekOfYear(for date: Date?, firstDayInWeek: Int = 2) -> Int {
+    static func calculateWeekOfYear(for date: Date?, firstDayInWeek: Int = 2, timeZone: TimeZone) -> Int {
         guard let date = date else { return 0 }
         
-        return weekCalendar(firstDayInWeek: firstDayInWeek).component(.weekOfYear, from: date)
+        return weekCalendar(firstDayInWeek: firstDayInWeek, timeZone: timeZone).component(.weekOfYear, from: date)
     }
     
-    private static var weekCalendarCache: [Int: Calendar] = [:]
-    
-    static func weekCalendar(firstDayInWeek: Int) -> Calendar {
-        if let cached = weekCalendarCache[firstDayInWeek] {
-            return cached
-        }
-        var cal = Calendar(identifier: .gregorian)
+    static func weekCalendar(firstDayInWeek: Int, timeZone: TimeZone) -> Calendar {
+        var cal = Calendar.display(in: timeZone)
         cal.locale = Locale.current
         cal.firstWeekday = firstDayInWeek
         cal.minimumDaysInFirstWeek = 1
-        weekCalendarCache[firstDayInWeek] = cal
         return cal
     }
     
@@ -112,10 +106,11 @@ struct CalendarGridHelper {
         let weekDay: Int
     }
     
-    static func generateBasicCalendarData(for date: Date, firstDayInWeek: Int = 2, today: Date = Date()) -> [BasicCalendarDay] {
-        let lunarCalendar = LunarDateHelper.chineseCalendar
+    static func generateBasicCalendarData(for date: Date, firstDayInWeek: Int = 2, today: Date = Date(), timeZone: TimeZone) -> [BasicCalendarDay] {
+        let calendar = Calendar.display(in: timeZone)
+        let lunarCalendar = LunarDateHelper.chineseCalendar(in: timeZone)
         
-        guard let gridDates = generateDateGrid(for: date, firstDayInWeek: firstDayInWeek) else { return [] }
+        guard let gridDates = generateDateGrid(for: date, firstDayInWeek: firstDayInWeek, timeZone: timeZone) else { return [] }
         
         var basicDays: [BasicCalendarDay] = []
         
@@ -134,14 +129,14 @@ struct CalendarGridHelper {
                 daysInLunarMonth = range.count
             }
             
-            let ganzhiYear = LunarDateHelper.getGanzhiYear(for: day)
-            let zodiac = LunarDateHelper.getZodiac(for: day)
-            let shortLunar = (lunarDay == 1) ? LunarDateHelper.getLunarMonth(for: day) : LunarDateHelper.getLunarDay(for: day)
-            let fullLunar = "\(ganzhiYear) (\(zodiac)) \(LunarDateHelper.getLunarMonth(for: day))\(LunarDateHelper.getLunarDay(for: day))"
+            let ganzhiYear = LunarDateHelper.getGanzhiYear(for: day, timeZone: timeZone)
+            let zodiac = LunarDateHelper.getZodiac(for: day, timeZone: timeZone)
+            let shortLunar = (lunarDay == 1) ? LunarDateHelper.getLunarMonth(for: day, timeZone: timeZone) : LunarDateHelper.getLunarDay(for: day, timeZone: timeZone)
+            let fullLunar = "\(ganzhiYear) (\(zodiac)) \(LunarDateHelper.getLunarMonth(for: day, timeZone: timeZone))\(LunarDateHelper.getLunarDay(for: day, timeZone: timeZone))"
             
-            let solarTerm = SolarTermHelper.getSolarTerm(for: day)
-            let holidays = HolidayHelper.getHolidays(date: day, lunarMonth: lunarMonth, lunarDay: lunarDay, daysInLunarMonth: daysInLunarMonth)
-            let offday = OffdayHelper.checkOffdayStatus(for: day)
+            let solarTerm = SolarTermHelper.getSolarTerm(for: day, calendar: calendar)
+            let holidays = HolidayHelper.getHolidays(date: day, lunarMonth: lunarMonth, lunarDay: lunarDay, daysInLunarMonth: daysInLunarMonth, calendar: calendar)
+            let offday = OffdayHelper.checkOffdayStatus(for: day, calendar: calendar)
             
             basicDays.append(BasicCalendarDay(
                 date: day,

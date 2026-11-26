@@ -11,105 +11,62 @@ import AppIntents
 
 struct MacCalendarWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> MacCalendarWidgetEntry {
-        let shared = SettingsManager.readFromSharedFile()
-        let displayDate = calculateDisplayDate(for: Date(), context: context, customOffset: 0)
-        let calendarData = WidgetDataHelper.getCalendarData(for: displayDate, today: Date(), firstDayInWeek: shared.firstDayInWeek)
-        return MacCalendarWidgetEntry(
-            date: Date(),
+        makeEntry(
+            for: Date(),
+            context: context,
             configuration: ConfigurationAppIntent(),
-            calendarData: calendarData,
-            showWeekNumber: shared.showWeekNumber,
-            firstDayInWeek: shared.firstDayInWeek
+            shared: SettingsManager.readFromSharedFile()
         )
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> MacCalendarWidgetEntry {
-        let shared = SettingsManager.readFromSharedFile()
-        let displayDate = calculateDisplayDate(for: Date(), context: context, customOffset: 0)
-        let calendarData = WidgetDataHelper.getCalendarData(for: displayDate, today: Date(), firstDayInWeek: shared.firstDayInWeek)
-        return MacCalendarWidgetEntry(
-            date: Date(),
+        makeEntry(
+            for: Date(),
+            context: context,
             configuration: configuration,
-            calendarData: calendarData,
-            showWeekNumber: shared.showWeekNumber,
-            firstDayInWeek: shared.firstDayInWeek
+            shared: SettingsManager.readFromSharedFile()
         )
     }
     
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<MacCalendarWidgetEntry> {
         let shared = SettingsManager.readFromSharedFile()
-        
-        var entries: [MacCalendarWidgetEntry] = []
-
         let currentDate = Date()
-        let calendar = Calendar.current
-        
-        let viewingWindowMinutes: TimeInterval = 10
-        let lastActionTime = shared.widgetLastUserActionTime
-        let isWindowActive = lastActionTime > 0 && (currentDate.timeIntervalSince1970 - lastActionTime) < viewingWindowMinutes
-        let viewingWindowEndDate = Date(timeIntervalSince1970: lastActionTime + viewingWindowMinutes)
-        
-        let currentOffset = shared.widgetMonthOffset
-        
-        if isWindowActive {
-            let displayDate1 = calculateDisplayDate(for: currentDate, context: context, customOffset: currentOffset)
-            let calendarData1 = WidgetDataHelper.getCalendarData(for: displayDate1, today: currentDate, firstDayInWeek: shared.firstDayInWeek)
-            entries.append(MacCalendarWidgetEntry(
-                date: currentDate,
+        let calendar = Calendar.display(in: shared.displayTimeZone)
+
+        if let navigationExpiry = shared.activeMonthNavigationExpiry(at: currentDate) {
+            let current = makeEntry(
+                for: currentDate,
+                context: context,
                 configuration: configuration,
-                calendarData: calendarData1,
-                showWeekNumber: shared.showWeekNumber,
-                firstDayInWeek: shared.firstDayInWeek
-            ))
-            
-            let displayDate2 = calculateDisplayDate(for: viewingWindowEndDate, context: context, customOffset: 0)
-            let calendarData2 = WidgetDataHelper.getCalendarData(for: displayDate2, today: viewingWindowEndDate, firstDayInWeek: shared.firstDayInWeek)
-            entries.append(MacCalendarWidgetEntry(
-                date: viewingWindowEndDate,
-                configuration: configuration,
-                calendarData: calendarData2,
-                showWeekNumber: shared.showWeekNumber,
-                firstDayInWeek: shared.firstDayInWeek
-            ))
-            
-            return Timeline(entries: entries, policy: .after(viewingWindowEndDate))
-        } else {
-            var updated = shared
-            updated.widgetLastUserActionTime = 0
-            updated.widgetMonthOffset = 0
-            SettingsManager.writeToSharedFile(updated)
-            
-            // 月历内容只在跨天/跨月时变化，逐小时 entry 完全相同，故只保留当前时刻与下一个变化点
-            let startOfToday = calendar.startOfDay(for: currentDate)
-            let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday.addingTimeInterval(86400)
-            var startOfNextMonth: Date?
-            if let monthInterval = calendar.dateInterval(of: .month, for: currentDate) {
-                startOfNextMonth = calendar.date(byAdding: .month, value: 1, to: monthInterval.start)
-            }
-            let nextChange = min(startOfTomorrow, startOfNextMonth ?? startOfTomorrow)
-            
-            entries.append(makeEntry(for: currentDate, context: context, configuration: configuration, shared: shared))
-            entries.append(makeEntry(for: nextChange, context: context, configuration: configuration, shared: shared))
-            
-            return Timeline(entries: entries, policy: .after(nextChange))
+                shared: shared,
+                monthOffset: shared.widgetMonthOffset
+            )
+            let reset = makeEntry(for: navigationExpiry, context: context, configuration: configuration, shared: shared)
+            return Timeline(entries: [current, reset], policy: .after(navigationExpiry))
         }
+
+        // 月历在所选时区进入下一天时更新。
+        let nextChange = calendar.dateInterval(of: .day, for: currentDate)?.end
+            ?? currentDate.addingTimeInterval(3600)
+        let current = makeEntry(for: currentDate, context: context, configuration: configuration, shared: shared)
+        let next = makeEntry(for: nextChange, context: context, configuration: configuration, shared: shared)
+        return Timeline(entries: [current, next], policy: .after(nextChange))
     }
     
-    private func calculateDisplayDate(for referenceDate: Date = Date(), context: Context, customOffset: Int? = nil, monthOffset: Int = 0) -> Date {
-        if context.family == .systemSmall || context.family == .systemMedium {
-            return referenceDate
-        }
-        
-        let offset = customOffset ?? monthOffset
-        if offset == 0 {
-            return referenceDate
-        }
-        return Calendar.current.date(byAdding: .month, value: offset, to: referenceDate) ?? referenceDate
-    }
-    
-    private func makeEntry(for entryDate: Date, context: Context, configuration: ConfigurationAppIntent, shared: SharedSettings) -> MacCalendarWidgetEntry {
-        let displayDate = calculateDisplayDate(for: entryDate, context: context, customOffset: 0)
-        let calendarData = WidgetDataHelper.getCalendarData(for: displayDate, today: entryDate, firstDayInWeek: shared.firstDayInWeek)
+    private func makeEntry(
+        for entryDate: Date,
+        context: Context,
+        configuration: ConfigurationAppIntent,
+        shared: SharedSettings,
+        monthOffset: Int = 0
+    ) -> MacCalendarWidgetEntry {
+        let timeZone = shared.displayTimeZone
+        let calendar = Calendar.display(in: timeZone)
+        let offset = context.family == .systemSmall || context.family == .systemMedium ? 0 : monthOffset
+        let displayDate = calendar.date(byAdding: .month, value: offset, to: entryDate) ?? entryDate
+        let calendarData = WidgetDataHelper.getCalendarData(
+            for: displayDate, today: entryDate, firstDayInWeek: shared.firstDayInWeek, timeZone: timeZone
+        )
         return MacCalendarWidgetEntry(
             date: entryDate,
             configuration: configuration,
@@ -180,15 +137,23 @@ struct MacCalendarSmallWidgetView: View {
             Spacer()
             
             if let today = today {
+                let timeZone = calendarData.timeZone
+                let weekNumber = WidgetDataHelper.getWeekNumber(for: today.date, firstDayInWeek: firstDayInWeek, timeZone: timeZone)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(String(format: "%d年%d月(第%d周)", calendarData.year, calendarData.month, WidgetDataHelper.getWeekNumber(for: today.date, firstDayInWeek: firstDayInWeek)))
+                    Text(String(format: "%d年%d月(第%d周)", calendarData.year, calendarData.month, weekNumber))
                         .font(.system(size: 13))
                         .foregroundColor(.primary.opacity(0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     
-                    Text("\(LunarDateHelper.getGanzhiYear(for: today.date))(\(LunarDateHelper.getZodiac(for: today.date)))\(LunarDateHelper.getLunarMonth(for: today.date))\(LunarDateHelper.getLunarDay(for: today.date))")
+                    Text(verbatim: String(
+                        format: "%@(%@)%@%@",
+                        LunarDateHelper.getGanzhiYear(for: today.date, timeZone: timeZone),
+                        LunarDateHelper.getZodiac(for: today.date, timeZone: timeZone),
+                        LunarDateHelper.getLunarMonth(for: today.date, timeZone: timeZone),
+                        LunarDateHelper.getLunarDay(for: today.date, timeZone: timeZone)
+                    ))
                         .font(.system(size: 13))
                         .foregroundColor(.primary.opacity(0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +222,9 @@ struct MacCalendarMediumWidgetView: View {
                         .fill(Color.red)
                         .frame(width: 3, height: 12)
                     
-                    Text(verbatim: String(format: "%d年%d月%d日（第%d周）%@（%@）%@%@", calendarData.year, calendarData.month, today.dayOfMonth, WidgetDataHelper.getWeekNumber(for: today.date, firstDayInWeek: firstDayInWeek), LunarDateHelper.getGanzhiYear(for: today.date), LunarDateHelper.getZodiac(for: today.date), LunarDateHelper.getLunarMonth(for: today.date), LunarDateHelper.getLunarDay(for: today.date)))
+                    Text(verbatim: WidgetDataHelper.formattedDateSummary(
+                        for: today.date, firstDayInWeek: firstDayInWeek, timeZone: calendarData.timeZone
+                    ))
                         .font(.system(size: 12))
                         .foregroundColor(.primary.opacity(0.6))
                         .lineLimit(1)
@@ -328,7 +295,9 @@ struct MacCalendarLargeWidgetView: View {
             VStack(spacing: 0) {
                 ForEach(weekGroups.indices, id: \.self) { index in
                     let group = weekGroups[index]
-                    let weekNum = WidgetDataHelper.getWeekNumber(for: group.first?.date ?? Date(), firstDayInWeek: firstDayInWeek)
+                    let weekNum = WidgetDataHelper.getWeekNumber(
+                        for: group.first?.date, firstDayInWeek: firstDayInWeek, timeZone: calendarData.timeZone
+                    )
                     
                     HStack(spacing: 0) {
                         if showWeekNumber {
@@ -354,7 +323,9 @@ struct MacCalendarLargeWidgetView: View {
                     .fill(Color.red)
                     .frame(width: 3, height: 12)
                 
-                Text(verbatim: String(format: "%d年%d月%d日（第%d周）%@（%@）%@%@", Calendar.current.component(.year, from: entryDate), Calendar.current.component(.month, from: entryDate), Calendar.current.component(.day, from: entryDate), WidgetDataHelper.getWeekNumber(for: entryDate, firstDayInWeek: firstDayInWeek), LunarDateHelper.getGanzhiYear(for: entryDate), LunarDateHelper.getZodiac(for: entryDate), LunarDateHelper.getLunarMonth(for: entryDate), LunarDateHelper.getLunarDay(for: entryDate)))
+                Text(verbatim: WidgetDataHelper.formattedDateSummary(
+                    for: entryDate, firstDayInWeek: firstDayInWeek, timeZone: calendarData.timeZone
+                ))
                     .font(.system(size: 12))
                     .foregroundColor(.primary.opacity(0.6))
                     .lineLimit(1)

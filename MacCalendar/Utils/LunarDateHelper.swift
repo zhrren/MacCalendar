@@ -15,23 +15,22 @@ struct LunarDateHelper {
     static let lunarMonthSymbols = ["正月","二月","三月","四月","五月","六月","七月","八月","九月","十月","冬月","腊月"]
     static let lunarDaySymbols = ["初一","初二","初三","初四","初五","初六","初七","初八","初九","初十", "十一","十二","十三","十四","十五","十六","十七","十八","十九","二十", "廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"]
     
-    static let chineseCalendar = Calendar(identifier: .chinese)
-    
-    private static let yearFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .chinese)
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "U"
-        return formatter
-    }()
+    static func chineseCalendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .chinese)
+        calendar.timeZone = timeZone
+        return calendar
+    }
     
     /**
      根据公历日期，准确获取其对应的天干地支纪年
      - Parameter date: 公历日期
      - Returns: 天干地支字符串，例如 "甲辰年"
      */
-    static func getGanzhiYear(for date: Date) -> String {
-        return yearFormatter.string(from: date) + "年"
+    static func getGanzhiYear(for date: Date, timeZone: TimeZone) -> String {
+        let year = chineseCalendar(in: timeZone).component(.year, from: date)
+        guard year > 0 else { return "" }
+        let index = year - 1
+        return heavenlyStems[index % 10] + earthlyBranches[index % 12] + "年"
     }
     
     /**
@@ -39,8 +38,8 @@ struct LunarDateHelper {
      - Parameter date: 公历日期
      - Returns: 天干地支字符串，例如 "辛丑月"
      */
-    static func getGanzhiMonth(for date: Date) -> String {
-        let chineseCalendar = LunarDateHelper.chineseCalendar
+    static func getGanzhiMonth(for date: Date, timeZone: TimeZone) -> String {
+        let chineseCalendar = chineseCalendar(in: timeZone)
         let year = chineseCalendar.component(.year, from: date)
         let month = chineseCalendar.component(.month, from: date)
         
@@ -60,8 +59,8 @@ struct LunarDateHelper {
      - Parameter date: 公历日期
      - Returns: 农历月字符串,例如"正月"或"闰四月"
      */
-    static func getLunarMonth(for date: Date) -> String {
-        let chineseCalendar = LunarDateHelper.chineseCalendar
+    static func getLunarMonth(for date: Date, timeZone: TimeZone) -> String {
+        let chineseCalendar = chineseCalendar(in: timeZone)
         // 同时提取月份和是否为闰月的标识
         let components = chineseCalendar.dateComponents([.month, .isLeapMonth], from: date)
         
@@ -79,8 +78,8 @@ struct LunarDateHelper {
      - Parameter date: 公历日期
      - Returns: 农历日字符串，例如 "初一"
      */
-    static func getLunarDay(for date: Date) -> String {
-        let chineseCalendar = LunarDateHelper.chineseCalendar
+    static func getLunarDay(for date: Date, timeZone: TimeZone) -> String {
+        let chineseCalendar = chineseCalendar(in: timeZone)
         let lunarDay = chineseCalendar.component(.day, from: date)
         guard lunarDay >= 1 && lunarDay <= 30 else { return "" }
         return lunarDaySymbols[lunarDay - 1]
@@ -91,8 +90,8 @@ struct LunarDateHelper {
      - Parameter date: 公历日期
      - Returns: 生肖字符串，例如 "龍"
      */
-    static func getZodiac(for date: Date) -> String {
-        let chineseCalendar = LunarDateHelper.chineseCalendar
+    static func getZodiac(for date: Date, timeZone: TimeZone) -> String {
+        let chineseCalendar = chineseCalendar(in: timeZone)
         let year = chineseCalendar.component(.year, from: date)
         
         // 地支计算公式：(年份 - 1) % 12

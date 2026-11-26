@@ -9,8 +9,10 @@ import Foundation
 import SwiftUI
 
 extension Calendar {
-    static var Based: Calendar {
-        return Calendar(identifier: .gregorian)
+    static func display(in timeZone: TimeZone = SettingsManager.displayTimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
     }
 }
 

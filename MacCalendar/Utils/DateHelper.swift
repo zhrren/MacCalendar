@@ -9,23 +9,11 @@ import Foundation
 
 
 struct DateHelper{
-    private static var gregorianCalendarCache: [Bool: Calendar] = [:]
     private static var formatterCache: [String: DateFormatter] = [:]
     
-    static func gregorianCalendar(mondayFirst: Bool) -> Calendar {
-        if let cached = gregorianCalendarCache[mondayFirst] {
-            return cached
-        }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.firstWeekday = mondayFirst ? 2 : 1
-        calendar.minimumDaysInFirstWeek = 1
-        gregorianCalendarCache[mondayFirst] = calendar
-        return calendar
-    }
-    
-    static func formatDate(date: Date, format: String, localeIdentifier: String = Locale.current.identifier) -> String {
-        let isMondayFirst = SettingsManager.firstDayInWeek == .monday
-        let calendar = gregorianCalendar(mondayFirst: isMondayFirst)
+    static func formatDate(date: Date, format: String, localeIdentifier: String = Locale.current.identifier, timeZone: TimeZone = SettingsManager.displayTimeZone) -> String {
+        let firstDay = SettingsManager.firstDayInWeek == .monday ? 2 : 1
+        let calendar = CalendarGridHelper.weekCalendar(firstDayInWeek: firstDay, timeZone: timeZone)
         
         // 如果是单纯请求周数，直接返回计算值，不走 Formatter
         if format == "w" || format == "ww" {
@@ -42,7 +30,7 @@ struct DateHelper{
                                .replacingOccurrences(of: "w", with: "\(week)")
         }
         
-        let cacheKey = localeIdentifier + "|" + finalFormat
+        let cacheKey = localeIdentifier + "|" + timeZone.identifier + "|" + finalFormat
         let formatter: DateFormatter
         if let cached = formatterCache[cacheKey] {
             formatter = cached
@@ -50,6 +38,7 @@ struct DateHelper{
             let newFormatter = DateFormatter()
             newFormatter.locale = Locale(identifier: localeIdentifier)
             newFormatter.calendar = calendar
+            newFormatter.timeZone = timeZone
             newFormatter.dateFormat = finalFormat
             // 格式组合有限（内置格式 + 用户自定义格式），异常增多时整体重置防止无限增长
             if formatterCache.count > 32 {
@@ -68,9 +57,9 @@ struct DateHelper{
     ///   - startDate: 起始日期。
     ///   - endDate: 结束日期。
     /// - Returns: 格式化后的时长字符串，例如 "5小时30分", "2小时", "45分"。
-    static func daysFromToday(to date: Date) -> String {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
+    static func daysFromToday(to date: Date, now: Date = Date(), timeZone: TimeZone = SettingsManager.displayTimeZone) -> String {
+        let calendar = Calendar.display(in: timeZone)
+        let today = calendar.startOfDay(for: now)
         let targetDay = calendar.startOfDay(for: date)
         let components = calendar.dateComponents([.day], from: today, to: targetDay)
         let days = components.day ?? 0
@@ -93,7 +82,7 @@ struct DateHelper{
         let earlierDate = min(startDate, endDate)
         let laterDate = max(startDate, endDate)
         
-        let calendar = Calendar.Based
+        let calendar = Calendar.display()
         
         let components = calendar.dateComponents([.hour, .minute], from: earlierDate, to: laterDate)
         

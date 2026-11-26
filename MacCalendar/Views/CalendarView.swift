@@ -24,7 +24,7 @@ struct CalendarView: View {
         }
         return Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     }
-    let calendar = Calendar.Based
+    var calendar: Calendar { calendarManager.calendar }
 
     var body: some View {
         VStack(spacing:0) {
@@ -164,7 +164,7 @@ struct EditableDateComponent: View {
                         }
                     }
             } else {
-                Text(date, format: component == .year ? .dateTime.year() : .dateTime.month())
+                Text(date, format: displayFormat)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         startEditing()
@@ -173,8 +173,14 @@ struct EditableDateComponent: View {
         }
     }
     
+    private var displayFormat: Date.FormatStyle {
+        let calendar = calendarManager.calendar
+        let format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
+        return component == .year ? format.year() : format.month()
+    }
+
     private func startEditing() {
-        let value = Calendar.current.component(component, from: date)
+        let value = calendarManager.calendar.component(component, from: date)
         temporaryText = String(value)
         isEditing = true
         focusState = equals
@@ -195,21 +201,11 @@ struct EditableDateComponent: View {
             }
         }
 
-        var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        
-        if component == .year {
-            components.year = newValue
-        } else if component == .month {
-            components.month = newValue
-        }
-        
-        if let newDate = Calendar.current.date(from: components) {
-            let year = Calendar.current.component(.year, from: newDate)
-            let month = Calendar.current.component(.month, from: newDate)
-            
-            calendarManager.goToCustomizeMonth(year: year, month: month)
-        }
-        
+        let calendar = calendarManager.calendar
+        let year = component == .year ? newValue : calendar.component(.year, from: date)
+        let month = component == .month ? newValue : calendar.component(.month, from: date)
+        calendarManager.goToCustomizeMonth(year: year, month: month)
+
         isEditing = false
     }
 }

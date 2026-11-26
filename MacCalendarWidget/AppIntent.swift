@@ -13,6 +13,14 @@ struct ConfigurationAppIntent: WidgetConfigurationIntent {
     static var description: IntentDescription { "" }
 }
 
+extension SharedSettings {
+    func activeMonthNavigationExpiry(at date: Date) -> Date? {
+        guard widgetLastUserActionTime > 0 else { return nil }
+        let expiry = Date(timeIntervalSince1970: widgetLastUserActionTime + 10)
+        return date < expiry ? expiry : nil
+    }
+}
+
 struct ChangeMonthIntent: AppIntent {
     static var title: LocalizedStringResource { "切换月份" }
     static var description: IntentDescription { "切换日历显示的月份" }
@@ -28,8 +36,12 @@ struct ChangeMonthIntent: AppIntent {
     
     func perform() async throws -> some IntentResult {
         var settings = SettingsManager.readFromSharedFile()
+        let now = Date()
+        if settings.activeMonthNavigationExpiry(at: now) == nil {
+            settings.widgetMonthOffset = 0
+        }
         settings.widgetMonthOffset += offset
-        settings.widgetLastUserActionTime = Date().timeIntervalSince1970
+        settings.widgetLastUserActionTime = now.timeIntervalSince1970
         SettingsManager.writeToSharedFile(settings)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()

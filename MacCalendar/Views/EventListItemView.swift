@@ -25,6 +25,7 @@ struct EventListItemView: View {
                     Text(event.endDate, style: .time)
                 }
             }
+            .environment(\.timeZone, event.displayTimeZone)
             .font(.system(size: 10))
             .frame(width:30)
             

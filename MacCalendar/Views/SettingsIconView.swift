@@ -19,6 +19,29 @@ struct SettingsIconView: View {
     @AppStorage("showDaysIndicator", store: SettingsManager.sharedDefaults) private var showDaysIndicator: Bool = SettingsManager.showDaysIndicator
     @AppStorage("appearanceMode", store: SettingsManager.sharedDefaults) private var appearanceMode: AppearanceMode = SettingsManager.appearanceMode
     @AppStorage("customFormatLocale", store: SettingsManager.sharedDefaults) private var customFormatLocale: FormatLocale = SettingsManager.customFormatLocale
+    @AppStorage("displayTimeZoneIdentifier", store: SettingsManager.sharedDefaults) private var displayTimeZoneIdentifier = ""
+    @State private var isTimeZonePickerPresented = false
+
+    private var timeZonePickerButton: some View {
+        Button {
+            isTimeZonePickerPresented.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Text(DisplayTimeZonePicker.label(for: displayTimeZoneIdentifier))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityLabel("显示时区")
+        .accessibilityValue(DisplayTimeZonePicker.label(for: displayTimeZoneIdentifier))
+        .popover(isPresented: $isTimeZonePickerPresented, arrowEdge: .trailing) {
+            DisplayTimeZonePicker(selection: $displayTimeZoneIdentifier) {
+                isTimeZonePickerPresented = false
+            }
+        }
+    }
 
     private var formatCodeHint: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -86,6 +109,10 @@ struct SettingsIconView: View {
                 }
                 .pickerStyle(.radioGroup)
 
+                LabeledContent("显示时区") {
+                    timeZonePickerButton
+                }
+
                 Picker("菜单栏显示", selection: menuBarDisplayModeBinding) {
                     Text("日期").tag(DisplayMode.date)
                     Text("时间").tag(DisplayMode.time)
@@ -139,5 +166,101 @@ struct SettingsIconView: View {
         }
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct DisplayTimeZonePicker: View {
+    @Binding var selection: String
+    let onSelect: () -> Void
+    @State private var query = ""
+    @FocusState private var isSearchFocused: Bool
+
+    private static let zones: [(identifier: String, label: String)] = {
+        // Unicode's VVV format supplies a localized exemplar city for an IANA zone.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "VVV"
+        let referenceDate = Date()
+        return (["UTC"] + TimeZone.knownTimeZoneIdentifiers)
+            .map { identifier in
+                formatter.timeZone = TimeZone(identifier: identifier)
+                let city = formatter.string(from: referenceDate)
+                let label = if identifier == "Asia/Shanghai" {
+                    "上海（北京时间）"
+                } else if city == "未知地点" || city.isEmpty {
+                    identifier
+                } else {
+                    city
+                }
+                return (identifier: identifier, label: label)
+            }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }()
+
+    static func label(for identifier: String) -> String {
+        if let zone = zones.first(where: { $0.identifier == identifier }) {
+            return zone.label
+        }
+        return TimeZone(identifier: identifier) == nil ? "跟随系统" : identifier
+    }
+
+    var body: some View {
+        let searchText = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let showSystem = searchText.isEmpty || "跟随系统".localizedStandardContains(searchText)
+        let matches = Self.zones.filter { zone in
+            searchText.isEmpty || zone.label.localizedStandardContains(searchText)
+                || zone.identifier.localizedStandardContains(searchText)
+                || zone.identifier.replacingOccurrences(of: "_", with: " ").localizedStandardContains(searchText)
+                || (zone.identifier == "Asia/Shanghai" && "Beijing".localizedStandardContains(searchText))
+        }
+
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("搜索城市或时区", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .focused($isSearchFocused)
+
+            List {
+                if showSystem {
+                    option(identifier: "", label: "跟随系统")
+                }
+                ForEach(matches, id: \.identifier) { zone in
+                    option(identifier: zone.identifier, label: zone.label)
+                }
+                if !showSystem && matches.isEmpty {
+                    Text("未找到时区")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .listStyle(.plain)
+        }
+        .padding(12)
+        .frame(width: 310, height: 300)
+        .onAppear { isSearchFocused = true }
+    }
+
+    private func option(identifier: String, label: String) -> some View {
+        Button {
+            selection = identifier
+            onSelect()
+        } label: {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(label)
+                    if !identifier.isEmpty && identifier != label {
+                        Text(identifier)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if selection == identifier {
+                    Image(systemName: "checkmark")
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == identifier ? .isSelected : [])
     }
 }

@@ -19,6 +19,7 @@ struct EventDetailView: View {
     var body: some View {
         // popover 内 alert 回调执行时机不确定，body 求值时捕获引用，避免闭包内再走环境查找
         let manager = calendarManager
+        let timeZone = event.displayTimeZone
         return VStack(alignment: .leading, spacing: 8) {
             Text(event.title)
                 .font(.headline)
@@ -28,15 +29,15 @@ struct EventDetailView: View {
                 Image(systemName: "clock")
                     .frame(width:20)
                     .scaledToFit()
-                Text(DateHelper.formatDate(date: event.startDate, format: "yyyy/MM/dd"))
+                Text(DateHelper.formatDate(date: event.startDate, format: "yyyy/MM/dd", timeZone: timeZone))
                 if event.isAllDay {
                     Text("全天")
                 }
                 else{
                     HStack(spacing:0){
-                        Text(DateHelper.formatDate(date: event.startDate, format: "HH:mm"))
+                        Text(DateHelper.formatDate(date: event.startDate, format: "HH:mm", timeZone: timeZone))
                         Text("-")
-                        Text(DateHelper.formatDate(date: event.endDate, format: "HH:mm"))
+                        Text(DateHelper.formatDate(date: event.endDate, format: "HH:mm", timeZone: timeZone))
                         if let timespan = DateHelper.formattedDuration(from: event.startDate, to: event.endDate){
                             Text("（\(timespan)）")
                         }

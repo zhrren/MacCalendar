@@ -23,6 +23,7 @@ struct SharedSettings: Codable {
     var showDaysIndicator: Bool
     var appearanceModeRaw: String
     var customIconOptionRaw: String
+    var displayTimeZoneIdentifier: String
     
     init(
         launchAtLogin: Bool = false,
@@ -39,7 +40,8 @@ struct SharedSettings: Codable {
         updateCheckFrequencyRaw: String = "每周",
         showDaysIndicator: Bool = true,
         appearanceModeRaw: String = "跟随系统",
-        customIconOptionRaw: String = "默认图标"
+        customIconOptionRaw: String = "默认图标",
+        displayTimeZoneIdentifier: String = ""
     ) {
         self.launchAtLogin = launchAtLogin
         self.displayModeRaw = displayModeRaw
@@ -56,6 +58,7 @@ struct SharedSettings: Codable {
         self.showDaysIndicator = showDaysIndicator
         self.appearanceModeRaw = appearanceModeRaw
         self.customIconOptionRaw = customIconOptionRaw
+        self.displayTimeZoneIdentifier = displayTimeZoneIdentifier
     }
     
     enum CodingKeys: String, CodingKey {
@@ -74,6 +77,7 @@ struct SharedSettings: Codable {
         case showDaysIndicator
         case appearanceModeRaw
         case customIconOptionRaw
+        case displayTimeZoneIdentifier
     }
     
     init(from decoder: Decoder) throws {
@@ -93,6 +97,11 @@ struct SharedSettings: Codable {
         showDaysIndicator = try container.decodeIfPresent(Bool.self, forKey: .showDaysIndicator) ?? true
         appearanceModeRaw = try container.decodeIfPresent(String.self, forKey: .appearanceModeRaw) ?? "跟随系统"
         customIconOptionRaw = try container.decodeIfPresent(String.self, forKey: .customIconOptionRaw) ?? "默认图标"
+        displayTimeZoneIdentifier = try container.decodeIfPresent(String.self, forKey: .displayTimeZoneIdentifier) ?? ""
+    }
+
+    var displayTimeZone: TimeZone {
+        SettingsManager.resolveDisplayTimeZone(displayTimeZoneIdentifier)
     }
     
     var displayMode: DisplayMode {

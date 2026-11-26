@@ -57,7 +57,32 @@ struct CalendarEvent:Identifiable,Hashable {
     var organizer:CalendarEventPerson?
     /// 受邀者
     var attendees:[CalendarEventPerson]?
+    /// 浮动日程保留设备本地的日期与时间。
+    var isFloating = false
+
     var isDaysIndicator: Bool { id.hasPrefix(Self.daysIndicatorIDPrefix) }
+
+    var displayTimeZone: TimeZone {
+        isAllDay || isFloating ? .current : SettingsManager.displayTimeZone
+    }
+
+    mutating func setAllDay(_ allDay: Bool) {
+        let previousTimeZone = displayTimeZone
+        isAllDay = allDay
+
+        let newTimeZone = displayTimeZone
+        guard previousTimeZone != newTimeZone else { return }
+
+        let previousCalendar = Calendar.display(in: previousTimeZone)
+        let newCalendar = Calendar.display(in: newTimeZone)
+        func preservingWallTime(of date: Date) -> Date {
+            let components = previousCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: date)
+            return newCalendar.date(from: components) ?? date
+        }
+
+        startDate = preservingWallTime(of: startDate)
+        endDate = max(startDate, preservingWallTime(of: endDate))
+    }
 }
 
 struct CalendarEventPerson:Hashable,Equatable

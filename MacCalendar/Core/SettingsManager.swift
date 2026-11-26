@@ -198,7 +198,8 @@ struct SettingsManager {
             updateCheckFrequencyRaw: sharedDefaults.string(forKey: "updateCheckFrequency") ?? "每周",
             showDaysIndicator: sharedDefaults.object(forKey: "showDaysIndicator") as? Bool ?? true,
             appearanceModeRaw: sharedDefaults.string(forKey: "appearanceMode") ?? "跟随系统",
-            customIconOptionRaw: sharedDefaults.string(forKey: "customIconOption") ?? "默认图标"
+            customIconOptionRaw: sharedDefaults.string(forKey: "customIconOption") ?? "默认图标",
+            displayTimeZoneIdentifier: displayTimeZoneIdentifier
         )
         
         if let existing = loadSharedFromFile() {
@@ -226,4 +227,13 @@ struct SettingsManager {
     @AppStorage("showDaysIndicator", store: sharedDefaults) static var showDaysIndicator = true
     @AppStorage("appearanceMode", store: sharedDefaults) static var appearanceMode: AppearanceMode = .system
     @AppStorage("customFormatLocale", store: sharedDefaults) static var customFormatLocale: FormatLocale = .system
+    @AppStorage("displayTimeZoneIdentifier", store: sharedDefaults) static var displayTimeZoneIdentifier = ""
+
+    static var displayTimeZone: TimeZone {
+        resolveDisplayTimeZone(displayTimeZoneIdentifier)
+    }
+
+    static func resolveDisplayTimeZone(_ identifier: String) -> TimeZone {
+        TimeZone(identifier: identifier) ?? .current
+    }
 }

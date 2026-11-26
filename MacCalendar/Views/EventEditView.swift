@@ -47,6 +47,13 @@ struct EventEditView: View {
             set: { optionalURL.wrappedValue = URL(string: $0) }
         )
     }
+
+    private var allDayBinding: Binding<Bool> {
+        Binding(
+            get: { editedEvent.isAllDay },
+            set: { editedEvent.setAllDay($0) }
+        )
+    }
     
     var body: some View {
         let manager = calendarManager
@@ -81,7 +88,7 @@ struct EventEditView: View {
                 formDivider()
                 
                 formRow(icon: "hourglass") {
-                    Toggle("全天", isOn: $editedEvent.isAllDay.animation())
+                    Toggle("全天", isOn: allDayBinding.animation())
                 }
                 
                 formDivider()
@@ -102,6 +109,7 @@ struct EventEditView: View {
                         Spacer(minLength: 0)
                     }
                 }
+                .environment(\.timeZone, editedEvent.displayTimeZone)
                 .onChange(of: editedEvent.startDate) { _, newStartDate in
                     if newStartDate > editedEvent.endDate {
                         editedEvent.endDate = newStartDate

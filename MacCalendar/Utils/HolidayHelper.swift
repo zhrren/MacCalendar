@@ -35,10 +35,8 @@ public class HolidayHelper {
     ///   - lunarDay: 数值型农历日期 (例如: 1, 15, 23)
     ///   - daysInLunarMonth: 当前农历月份的总天数 (用于计算除夕) [新增参数]
     /// - Returns: 一个包含所有匹配到的节日名称的字符串数组
-    public static func getHolidays(date: Date, lunarMonth: Int, lunarDay: Int, daysInLunarMonth: Int) -> [String] {
+    public static func getHolidays(date: Date, lunarMonth: Int, lunarDay: Int, daysInLunarMonth: Int, calendar: Calendar = Calendar(identifier: .gregorian)) -> [String] {
         var foundHolidays: [String] = []
-        
-        let calendar = Calendar.Based
         
         let gregorianComponents = calendar.dateComponents([.month, .day], from: date)
         if let month = gregorianComponents.month, let day = gregorianComponents.day {

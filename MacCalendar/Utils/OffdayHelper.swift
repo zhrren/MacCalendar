@@ -9,16 +9,9 @@ import Foundation
 
 public class OffdayHelper {
     private static var cache: [Int: [String: Bool]] = [:]
-    private static let formatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
-    
-    public static func checkOffdayStatus(for date: Date) -> Bool? {
-        let calendar = Calendar.current
-        let year = calendar.component(.year, from: date)
+    public static func checkOffdayStatus(for date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Bool? {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = components.year, let month = components.month, let day = components.day else { return nil }
         
         if cache[year] == nil {
             let fileName = "\(year)"
@@ -45,7 +38,7 @@ public class OffdayHelper {
             cache[year] = index
         }
         
-        let dateString = formatter.string(from: date)
+        let dateString = String(format: "%04d-%02d-%02d", year, month, day)
         return cache[year]?[dateString]
     }
 }
